@@ -1,5 +1,11 @@
 {
   "dependencies": {
+    "com.mrbatuhanozer.ugv_sim": {
+      "version": "file:com.mrbatuhanozer.ugv_sim",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.unity.ai.inference": {
       "version": "2.6.1",
       "depth": 1,

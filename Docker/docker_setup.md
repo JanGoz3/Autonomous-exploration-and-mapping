@@ -2,6 +2,8 @@
 
 ### 1. One-Time Setup (Build Image & Persistent Container)
 
+video helping with it: https://www.youtube.com/watch?v=pdMxLxolQuo
+
 Run these commands once from inside the `docker/` directory:
 
 1. **Build the Docker image:**
