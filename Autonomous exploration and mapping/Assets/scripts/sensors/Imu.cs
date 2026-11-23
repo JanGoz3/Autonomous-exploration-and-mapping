@@ -1,96 +1,120 @@
 using UnityEngine;
+using RosMessageTypes.Sensor;
+using RosMessageTypes.Std;
 
-public class Imu : MonoBehaviour
+public class Imu : Ros2SensorBase
 {
+
+    [Header("ROS Topic")]
+    public string topic = "/imu/data";
+
     [Header("Car Rigidbody")]
     public Rigidbody carRigidbody;
 
-    [Header("MPU9255 params")]
-    public float accelNoiseStdDev = 0.005f; 
+    [Header("MPU9255 Params (accel in g, gyro in deg/s)")]
+    public float accelNoiseStdDev = 0.005f;
     public float accelSpeedNoiseMultiplier = 0.15f;
-    public float gyroNoiseStdDev = 0.15f;   
-    public Vector3 gyroBias = new Vector3(0.79f, 0.73f, 1.46f);
-    public Vector3 accelBias = new Vector3(0f, 0f, 0.04f);
+    public float gyroNoiseStdDev = 0.15f;
+    public Vector3 gyroBiasDeg = new Vector3(0.79f, 0.73f, 1.46f);
+    public Vector3 accelBiasG = new Vector3(0f, 0f, 0.04f); 
 
-    [Header("Timing")]
-    public float timingBudget = 0.025f;
-
-    private Rigidbody rb;
-    private float lastUpdateTime = -1f;
-    private Vector3 lastVelocity;
-
-    [Header("Preview")]
-
-
+    [Header("Preview (ROS FLU: m/s^2 and rad/s)")]
     public Vector3 cachedAccelerometer = Vector3.zero;
     public Vector3 cachedGyroscope = Vector3.zero;
 
-    void Awake()
-    {
-        rb = carRigidbody;
-        lastVelocity = rb.GetPointVelocity(transform.position);
-    }
+    private const float G = 9.81f;
+    private float lastUpdateTime = -1f;
+    private Vector3 lastVelocity;
+    private ImuMsg msg;
 
-    public Vector3 GetAccelerometer()
+    protected override void Start()
     {
-        TryUpdateHardware();
-        return cachedAccelerometer;
-    }
+        frameId = "imu_link";
+        publishRateHz = 50f;
+        base.Start();
 
-    public Vector3 GetGyroscope()
-    {
-        TryUpdateHardware();
-        return cachedGyroscope;
-    }
-
-    private void TryUpdateHardware()
-    {
-        float currentTime = Time.fixedTime; 
-        if (currentTime - lastUpdateTime >= timingBudget)
+        if (!carRigidbody)
         {
-            float dt = (lastUpdateTime < 0f) ? timingBudget : (currentTime - lastUpdateTime);
-            UpdateSensorHardware(dt);
-            lastUpdateTime = currentTime;
+            Debug.LogError("[Imu] No Rigidbody assigned or found in parent.");
+            return;
         }
+
+        lastVelocity = carRigidbody.GetPointVelocity(transform.position);
+
+        msg = new ImuMsg
+        {
+            orientation_covariance = new double[9],
+            angular_velocity_covariance = new double[9],
+            linear_acceleration_covariance = new double[9]
+        };
+
+        // Tell ROS 2 that orientation is not provided by this raw accel+gyro sensor
+        msg.orientation_covariance[0] = -1.0;
     }
+
+    protected override void RegisterPublishers()
+    {
+        ros.RegisterPublisher<ImuMsg>(topic);
+    }
+
+    protected override void Publish()
+    {
+        if (!carRigidbody) return;
+
+        float now = Time.fixedTime;
+        float dt = (lastUpdateTime < 0f) ? Time.fixedDeltaTime : (now - lastUpdateTime);
+        lastUpdateTime = now;
+        if (dt <= 0f) return;
+
+        UpdateSensorHardware(dt);
+
+        msg.header = new HeaderMsg { stamp = GetCurrentRosTime(), frame_id = frameId };
+
+        msg.linear_acceleration.x = cachedAccelerometer.x;
+        msg.linear_acceleration.y = cachedAccelerometer.y;
+        msg.linear_acceleration.z = cachedAccelerometer.z;
+
+        msg.angular_velocity.x = cachedGyroscope.x;
+        msg.angular_velocity.y = cachedGyroscope.y;
+        msg.angular_velocity.z = cachedGyroscope.z;
+
+        ros.Publish(topic, msg);
+    }
+
+    public Vector3 GetAccelerometer() => cachedAccelerometer;
+    public Vector3 GetGyroscope() => cachedGyroscope;
 
     private void UpdateSensorHardware(float dt)
     {
-        Vector3 currentVelocity = rb.GetPointVelocity(transform.position);
+        Vector3 currentVelocity = carRigidbody.GetPointVelocity(transform.position);
         Vector3 acceleration = (currentVelocity - lastVelocity) / dt;
         lastVelocity = currentVelocity;
-        
-        acceleration -= Physics.gravity; 
-        
+
+        // Specific force = acceleration - gravity (+9.81 m/s^2 on +Z when flat and still)
+        acceleration -= Physics.gravity;
+
         Vector3 localAccel = transform.InverseTransformDirection(acceleration);
-        Vector3 localGyro = transform.InverseTransformDirection(rb.angularVelocity) * Mathf.Rad2Deg;
+        Vector3 localGyroRad = transform.InverseTransformDirection(carRigidbody.angularVelocity);
 
-        float imuAccX = -localAccel.x;
-        float imuAccY = -localAccel.z;
-        float imuAccZ = localAccel.y;
-
-        float imuGyroX = -localGyro.x;
-        float imuGyroY = -localGyro.z;
-        float imuGyroZ = -localGyro.y;
+        // Unity (LH: X-right, Y-up, Z-forward) -> ROS FLU (RH: X-forward, Y-left, Z-up)
+        Vector3 rosAccel = new Vector3(localAccel.z, -localAccel.x, localAccel.y);
+        Vector3 rosGyro = new Vector3(-localGyroRad.z, localGyroRad.x, -localGyroRad.y);
 
         float currentSpeed = currentVelocity.magnitude;
-        float dynamicAccelNoise = accelNoiseStdDev + (currentSpeed * accelSpeedNoiseMultiplier);
+        float dynamicAccelStdMS2 = (accelNoiseStdDev + currentSpeed * accelSpeedNoiseMultiplier) * G;
+        float gyroStdRad = gyroNoiseStdDev * Mathf.Deg2Rad;
 
         cachedAccelerometer = new Vector3(
-            (imuAccX / 9.81f) + accelBias.x + NoiseGenerator.GenerateGaussian(0, dynamicAccelNoise),
-            (imuAccY / 9.81f) + accelBias.y + NoiseGenerator.GenerateGaussian(0, dynamicAccelNoise),
-            (imuAccZ / 9.81f) + accelBias.z + NoiseGenerator.GenerateGaussian(0, dynamicAccelNoise)
+            rosAccel.x + accelBiasG.x * G + SampleGaussian(0f, dynamicAccelStdMS2),
+            rosAccel.y + accelBiasG.y * G + SampleGaussian(0f, dynamicAccelStdMS2),
+            rosAccel.z + accelBiasG.z * G + SampleGaussian(0f, dynamicAccelStdMS2)
         );
 
         cachedGyroscope = new Vector3(
-            imuGyroX + gyroBias.x + NoiseGenerator.GenerateGaussian(0, gyroNoiseStdDev),
-            imuGyroY + gyroBias.y + NoiseGenerator.GenerateGaussian(0, gyroNoiseStdDev),
-            imuGyroZ + gyroBias.z + NoiseGenerator.GenerateGaussian(0, gyroNoiseStdDev)
+            rosGyro.x + gyroBiasDeg.x * Mathf.Deg2Rad + SampleGaussian(0f, gyroStdRad),
+            rosGyro.y + gyroBiasDeg.y * Mathf.Deg2Rad + SampleGaussian(0f, gyroStdRad),
+            rosGyro.z + gyroBiasDeg.z * Mathf.Deg2Rad + SampleGaussian(0f, gyroStdRad)
         );
     }
 
-    void FixedUpdate()
-    {
-        TryUpdateHardware();
-    }
 }
