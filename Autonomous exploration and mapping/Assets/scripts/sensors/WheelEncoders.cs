@@ -6,6 +6,13 @@ using RosMessageTypes.Geometry;
 
 public class WheelEncoders : Ros2SensorBase
 {
+    [Header("Timing (Hz)")]
+    public float publishRate = 50f;
+    protected override float PublishRateHz => publishRate; 
+
+    [Header("Frame")]
+    public string frameId = "odom";
+
     [Header("Wheel Colliders")]
     public WheelCollider wheelFL;
     public WheelCollider wheelFR;
@@ -45,11 +52,7 @@ public class WheelEncoders : Ros2SensorBase
         wheelbase = Vector3.Distance(frontAxle, rearAxle);
 
         Debug.Log($"[WheelENC] wheelRadius={wheelRadius:F4} m, wheelbase={wheelbase:F4} m");
-
-        publishRateHz = 50f;
         base.Start();
-
-        frameId = "odom";
 
         msg = new OdometryMsg
         {

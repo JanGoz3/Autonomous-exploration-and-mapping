@@ -4,12 +4,7 @@ using RosMessageTypes.BuiltinInterfaces;
 
 public abstract class Ros2SensorBase : MonoBehaviour
 {
-    [Header("Timing")]
-    public float publishRateHz = 10f;
-
-    [Header("Frame")]
-    public string frameId = "base_link";
-
+    protected abstract float PublishRateHz { get; }
     protected ROSConnection ros;
     protected int tickCounter;
     protected int ticksPerPublish;
@@ -19,7 +14,7 @@ public abstract class Ros2SensorBase : MonoBehaviour
         ros = ROSConnection.GetOrCreateInstance();
 
         float physicsRate = 1f / Time.fixedDeltaTime;
-        ticksPerPublish = Mathf.Max(1, Mathf.RoundToInt(physicsRate / publishRateHz));
+        ticksPerPublish = Mathf.Max(1, Mathf.RoundToInt(physicsRate / PublishRateHz));
         tickCounter = 0;
 
         RegisterPublishers();

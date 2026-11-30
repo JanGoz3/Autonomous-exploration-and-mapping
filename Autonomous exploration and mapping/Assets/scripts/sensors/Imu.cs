@@ -4,7 +4,11 @@ using RosMessageTypes.Std;
 
 public class Imu : Ros2SensorBase
 {
-
+    [Header("Timing (Hz)")]
+    public float publishRate = 50f;
+    protected override float PublishRateHz => publishRate; 
+    [Header("Frame")]
+    public string frameId = "imu_link";
     [Header("ROS Topic")]
     public string topic = "/imu/data";
 
@@ -29,13 +33,12 @@ public class Imu : Ros2SensorBase
 
     protected override void Start()
     {
-        frameId = "imu_link";
-        publishRateHz = 50f;
         base.Start();
 
         if (!carRigidbody)
         {
             Debug.LogError("[Imu] No Rigidbody assigned or found in parent.");
+            enabled = false;
             return;
         }
 
@@ -50,6 +53,20 @@ public class Imu : Ros2SensorBase
 
         // Tell ROS 2 that orientation is not provided by this raw accel+gyro sensor
         msg.orientation_covariance[0] = -1.0;
+
+        // This is "margin of error" score attached to every sensor message so 
+        // ekf_node knows how much to trust that sensor compared to others
+        float gyroStdRad = gyroNoiseStdDev * Mathf.Deg2Rad;
+        double gyroVar = Mathf.Max(gyroStdRad * gyroStdRad, 1e-4f);
+        msg.angular_velocity_covariance[0] = gyroVar;
+        msg.angular_velocity_covariance[4] = gyroVar;
+        msg.angular_velocity_covariance[8] = gyroVar;
+
+        float accelStdMS2 = accelNoiseStdDev * G;
+        double accelVar = Mathf.Max(accelStdMS2 * accelStdMS2, 1e-3f);
+        msg.linear_acceleration_covariance[0] = accelVar;
+        msg.linear_acceleration_covariance[4] = accelVar;
+        msg.linear_acceleration_covariance[8] = accelVar;
     }
 
     protected override void RegisterPublishers()
