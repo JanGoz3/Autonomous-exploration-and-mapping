@@ -5,6 +5,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.AI;
 using UnityEngine.UIElements;
+using UnityEditor;
+using System.Collections.Generic;
 
 public class CarAgent : Agent
 {
@@ -30,11 +32,12 @@ public class CarAgent : Agent
     [HideInInspector]
     public bool hadCollisionThisStep = false;
     private float curriculumProgress = 0f;
-    private float spawnRadius = 2f;
+    private float spawnRadius = 10f;
     private float maxSpawnAngle = 45;
     private float m_AiSteering = 0f;
     private float m_PrevSteering = 0f;
-    private NavMeshPath m_Path;
+    private float m_PDcontrollerMotor = 0f;
+    private List<Vector3> m_CenteredPath = new List<Vector3>();
     private float m_PathUpdateTimer = 0f;
 
     [Header("Training mode")]
@@ -60,34 +63,42 @@ public class CarAgent : Agent
                 }
             }
 
-            Vector3 safeSpawnLocation = spawner.GetRandomSafePoint();
+            float minPathLen = 2.0f;
+            float maxPathLen = Mathf.Lerp(4.0f, 25.0f, curriculumProgress);
 
-            transform.SetPositionAndRotation(
-                safeSpawnLocation + new Vector3(0, 0.1f, 0),
-                Quaternion.Euler(0, Random.Range(0f, 360f), 0)
-            );
-
-            // TARGET SPAWN ##############
-            bool foundValidSpawn = false;
-            for (int i = 0; i < 10; i++)
+            if (spawner.TrySampleSpawnAndPath(
+                    minPathLen,
+                    maxPathLen,
+                    out Vector3 spawnPos,
+                    out Vector3 targetPos,
+                    out List<Vector3> centeredPath))
             {
-                float randomAngle = Random.Range(-maxSpawnAngle, maxSpawnAngle);
-                Vector3 spawnDirection = Quaternion.Euler(0, randomAngle, 0) * transform.forward;
-                Vector3 nearCarPosition = transform.position + (spawnDirection * Random.Range(1.0f, Mathf.Lerp(1.0f, spawnRadius, curriculumProgress)));
-                
-                NavMeshHit hit;
-                if (NavMesh.SamplePosition(nearCarPosition, out hit, 5.0f, NavMesh.AllAreas))
-                {
-                    Target.position = hit.position + new Vector3(0, 0.05f, 0);
-                    foundValidSpawn = true;
-                    break;
-                }
+                // Face along the start of the path with a small random yaw error
+                Vector3 startDir = centeredPath[1] - centeredPath[0];
+                startDir.y = 0f;
+                Quaternion baseRot = startDir.sqrMagnitude > 1e-4f
+                    ? Quaternion.LookRotation(startDir.normalized)
+                    : Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+
+                Quaternion spawnRot = baseRot * Quaternion.Euler(0f, Random.Range(-25f, 25f), 0f);
+
+                transform.SetPositionAndRotation(spawnPos + new Vector3(0f, 0.1f, 0f), spawnRot);
+                Target.position = targetPos + new Vector3(0f, 0.05f, 0f);
+
+                m_CenteredPath = centeredPath;
+                m_PathUpdateTimer = 0.5f;
             }
-
-            if (!foundValidSpawn)
+            else
             {
-                Vector3 fallbackPos = spawner.GetRandomSafePoint();
-                Target.position = fallbackPos + new Vector3(0, 0.05f, 0);
+                Vector3 fallbackCar = spawner.GetRandomSafePoint();
+                Vector3 fallbackTarget = spawner.GetRandomSafePoint();
+                transform.SetPositionAndRotation(
+                    fallbackCar + new Vector3(0f, 0.1f, 0f),
+                    Quaternion.Euler(0f, Random.Range(0f, 360f), 0f)
+                );
+                Target.position = fallbackTarget + new Vector3(0f, 0.05f, 0f);
+                m_CenteredPath.Clear();
+                m_PathUpdateTimer = 0f;
             }
         }
     }    
@@ -235,33 +246,34 @@ public class CarAgent : Agent
 
     private Vector3 GetNextWaypoint()
     {
-        if (m_Path == null) m_Path = new NavMeshPath();
         m_PathUpdateTimer -= Time.fixedDeltaTime;
 
-        if(m_PathUpdateTimer <= 0f || m_Path.corners.Length == 0)
+        if ((m_PathUpdateTimer <= 0f || m_CenteredPath.Count == 0) && spawner != null)
         {
-            NavMesh.CalculatePath(transform.position, Target.position, NavMesh.AllAreas, m_Path);
+            if (spawner.TryBuildCenteredPath(transform.position, Target.position, out List<Vector3> centered))
+            {
+                m_CenteredPath = centered;
+            }
             m_PathUpdateTimer = 0.5f;
         }
 
-        if (m_Path != null && m_Path.corners.Length > 1)
+        if (m_CenteredPath.Count > 1)
         {
-            for (int i = 0; i < m_Path.corners.Length - 1; i++)
-            {
-                Debug.DrawLine(m_Path.corners[i], m_Path.corners[i + 1], meshRenderer.material.color);
-            }
-        }
-
-        if (m_Path.corners.Length > 1)
-        {
-            if (Vector3.Distance(transform.position, m_Path.corners[1]) < 2.0f && m_Path.corners.Length > 2)
-            {
-                return m_Path.corners[2];
-            }
-            return m_Path.corners[1];
+            // Return a lookahead point ~0.5 m ahead (2 waypoints at 0.25 m spacing)
+            int nextIdx = Mathf.Min(2, m_CenteredPath.Count - 1);
+            return m_CenteredPath[nextIdx];
         }
 
         return Target.position;
+    }
+
+    private void OnDrawGizmos()
+    {
+        for (int i = 0; i < m_CenteredPath.Count - 1; i++)
+        {
+            Handles.color = meshRenderer.material.color;
+            Handles.DrawLine(m_CenteredPath[i] + Vector3.up * 0.05f, m_CenteredPath[i + 1] + Vector3.up * 0.05f, 5f);
+        }
     }
 
     public override void Heuristic(in ActionBuffers actionsOut)
