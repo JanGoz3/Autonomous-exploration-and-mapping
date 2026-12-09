@@ -137,3 +137,19 @@ Make sure that Xlaunch and Rviz2 are on. THEN:
   ```bash
    ros2 launch /home/dev_ws/sim_slam.launch.py
    ```
+
+---
+### 8. Launching explore lite
+
+In one terminal:
+
+```bash
+python3 /home/dev_ws/explore_goal_bridge.py
+```
+
+In another terminal:
+
+```bash
+ros2 launch explore_lite explore.launch.py params_file:=/home/dev_ws/config/explore_params.yaml
+```
+
