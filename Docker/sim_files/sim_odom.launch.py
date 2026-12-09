@@ -28,6 +28,15 @@ def generate_launch_description():
             cmd=['python3', '/home/dev_ws/imu_bias_calibrator.py'],
             output='screen',
         ),
+        ExecuteProcess(
+            cmd=[
+                'python3',
+                '/home/dev_ws/wheel_slip_gate.py',
+                '--ros-args',
+                '-p', 'use_sim_time:=true',
+            ],
+            output='screen',
+        ),
         Node(
             package='robot_localization',
             executable='ekf_node',

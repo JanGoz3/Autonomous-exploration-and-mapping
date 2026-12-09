@@ -28,7 +28,7 @@ RUN mkdir -p /home/dev_ws/explore_ws/src && \
     colcon build --packages-select explore_lite
 
 COPY sim_files/ /home/dev_ws/
-RUN chmod +x /home/dev_ws/imu_bias_calibrator.py /home/dev_ws/explore_goal_bridge.py
+RUN chmod +x /home/dev_ws/imu_bias_calibrator.py /home/dev_ws/explore_goal_bridge.py /home/dev_ws/wheel_slip_gate.py
 
 # Auto-source ROS 2 and workspaces in every new terminal
 RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc && \
