@@ -4,7 +4,7 @@
 
 Reference video: https://www.youtube.com/watch?v=pdMxLxolQuo
 
-Make sure `sim_files/` (`sim_odom.launch.py`, `imu_bias_calibrator.py`, and `config/ekf.yaml`) is inside the `Docker/` directory alongside `Dockerfile`, then run these commands once from inside `Docker/`:
+Make sure `sim_files/` (`sim_odom.launch.py`, `sim_slam.launch.py`, `sim_explore.launch.py`, `imu_bias_calibrator.py`, `explore_goal_bridge.py`, `explore_params.yaml`, `sim_view.rviz`, and `config/ekf.yaml`) is inside the `Docker/` directory alongside `Dockerfile`, then run these commands once from inside `Docker/`:
 
 1. **Build the Docker image:**
    ```bash
@@ -15,7 +15,6 @@ Make sure `sim_files/` (`sim_odom.launch.py`, `imu_bias_calibrator.py`, and `con
    ```bash
    docker run -it --name ros2-jazzy -p 10000:10000 -p 5005:5005 ros2-unity-jazzy
    ```
-   
 
 ---
 
@@ -50,7 +49,7 @@ Between Unity runs: Stop Play mode, press Ctrl + C in the launch terminal, run r
 docker exec -it ros2-jazzy bash
 ```
 
-#### 2.Inspect topics and transforms:
+#### 2. Inspect topics and transforms:
 
 List active topics:
 
@@ -78,7 +77,35 @@ ros2 topic hz /wheelENC/data
 
 ---
 
-### 6. Visualizing Feeds & Transforms in RViz2 (Windows 10 via VcXsrv)
+### 6. Automated Full-Stack Launch (SLAM + RViz2 + Frontier Exploration)
+
+Instead of launching RViz2, RTAB-Map, the goal bridge, and `explore_lite` in separate terminals, run the stack across **two terminals**:
+
+1. **Prerequisites (Windows 10):**
+   * Make sure **XLaunch (VcXsrv)** is running so RViz2 can open its GUI window (see Section 7.2 for first-time XLaunch settings).
+   * Confirm the container was created with `-e DISPLAY=host.docker.internal:0.0 -e LIBGL_ALWAYS_SOFTWARE=1` (see Section 7.1).
+
+2. **Terminal 1 — Odometry, IMU Calibration, and Unity Bridge:**
+   ```bash
+   docker exec -it ros2-jazzy bash
+   ros2 launch /home/dev_ws/sim_odom.launch.py
+   ```
+   Press **Play** in Unity and leave the car parked for ~2 seconds until the terminal prints the calibrated gyro bias.
+
+3. **Terminal 2 — RTAB-Map, RViz2, Goal Bridge, and `explore_lite`:**
+   ```bash
+   docker exec -it ros2-jazzy bash
+   ros2 launch /home/dev_ws/sim_full.launch.py
+   ```
+   This starts RTAB-Map (with `-d` to clear the previous map), opens RViz2 with `/home/dev_ws/sim_view.rviz`, starts `explore_goal_bridge.py`, and launches `explore_lite` after a 3-second delay.
+
+4. **Resetting between runs:**
+   * **To reset only mapping/exploration** without disconnecting Unity: press `Ctrl + C` in **Terminal 2** and re-run `ros2 launch /home/dev_ws/sim_explore.launch.py`.
+   * **To restart Unity Play mode completely**: stop Play mode in Unity, press `Ctrl + C` in both terminals, start `sim_odom.launch.py` in Terminal 1, press **Play** in Unity, wait ~2 seconds, and then launch `sim_full.launch.py` in Terminal 2.
+
+---
+
+### 7. Visualizing Feeds & Transforms in RViz2 (Standalone / Manual Mode)
 
 #### 1. Container requirement (one-time when creating `ros2-jazzy`)
 
@@ -131,7 +158,7 @@ Stopping and restarting Play mode in Unity resets `/clock` to `0`. After restart
 
 ---
 
-### 7. Launching SLAM
+### 8. Launching SLAM (Standalone)
 
 Make sure that Xlaunch and Rviz2 are on. THEN:
   ```bash
@@ -139,7 +166,8 @@ Make sure that Xlaunch and Rviz2 are on. THEN:
    ```
 
 ---
-### 8. Launching explore lite
+
+### 9. Launching explore lite (Standalone)
 
 In one terminal:
 
@@ -150,6 +178,5 @@ python3 /home/dev_ws/explore_goal_bridge.py
 In another terminal:
 
 ```bash
-ros2 launch explore_lite explore.launch.py params_file:=/home/dev_ws/config/explore_params.yaml
+ros2 launch explore_lite explore.launch.py params_file:=/home/dev_ws/explore_params.yaml use_sim_time:=true
 ```
-
