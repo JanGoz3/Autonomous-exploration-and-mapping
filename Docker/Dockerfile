@@ -2,10 +2,12 @@ FROM osrf/ros:jazzy-desktop
 
 SHELL ["/bin/bash", "-c"]
 
-# Install RTAB-Map, EKF localization, TF2 tools, and build tools
+# Install RTAB-Map, EKF localization, frontier exploration, TF2 tools, and build tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     python3-colcon-common-extensions \
+    ros-jazzy-explore-lite \
+    ros-jazzy-nav2-msgs \
     ros-jazzy-robot-localization \
     ros-jazzy-rtabmap-ros \
     ros-jazzy-tf2-tools \
