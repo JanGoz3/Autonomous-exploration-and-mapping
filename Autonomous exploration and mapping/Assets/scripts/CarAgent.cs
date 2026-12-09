@@ -27,30 +27,12 @@ public class CarAgent : Agent
     public float speedSensitivity = 0.25f;
     public float turretSensitivity = 4f;
 
-    [Header("Shooter Override")]
-    public bool isEngagingTarget = false;
-    public float autoAimPitch = 0f;
-    public float autoAimYaw = 0f; 
-    public float engagementTimer = 0f;
-
     [HideInInspector]
     public bool hadCollisionThisStep = false;
-
-    /// <summary>Gdy true, FixedUpdate NIE pisze do chassis - sterowanie przejmuje
-    /// inny komponent (BCInference w trybie wychodzenia z zaklinowania).
-    /// Bez tego CarAgent nadpisywalby komendy co krok fizyki.</summary>
-    [HideInInspector]
-    public bool externalControl = false;
     private float curriculumProgress = 0f;
     private float spawnRadius = 2f;
     private float maxSpawnAngle = 45;
-    private float m_AiMotor = 0f;
     private float m_AiSteering = 0f;
-    private float m_AiCamPitch = 0f;
-    private float m_AiCamYaw = 0f;
-    private float m_PrevCamPitch = 0f;
-    private float m_PrevCamYaw = 0f;
-    private float m_PrevMotor = 0f;
     private float m_PrevSteering = 0f;
     private NavMeshPath m_Path;
     private float m_PathUpdateTimer = 0f;
@@ -62,9 +44,6 @@ public class CarAgent : Agent
     {
         m_StuckTimer = 0f;
         m_IsColliding = false;
-        m_PrevCamPitch = 0f;
-        m_PrevCamYaw = 0f;
-        m_PrevMotor = 0f;
         m_PrevSteering = 0f;
         
         if (trainingMode) {
@@ -132,15 +111,7 @@ public class CarAgent : Agent
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (!collision.gameObject.CompareTag("object")) return;
-
-        // POZA bramka trainingMode: przy zbieraniu danych do BC trainingMode
-        // jest false, a kolumna collision w CSV musi sie wypelniac. Wczesniej
-        // flaga byla tylko czytana i zerowana (DTDataLogger, DTInference),
-        // nigdy ustawiana - kolumna byla stale zerowa we wszystkich epizodach.
-        hadCollisionThisStep = true;
-
-        if (trainingMode)
+        if (trainingMode && collision.gameObject.CompareTag("object")) 
         {
             m_IsColliding = true;
             AddReward(-1.0f); // Initial bump penalty; episode does not terminate
@@ -149,11 +120,7 @@ public class CarAgent : Agent
 
     private void OnCollisionStay(Collision collision)
     {
-        if (!collision.gameObject.CompareTag("object")) return;
-
-        hadCollisionThisStep = true;
-
-        if (trainingMode)
+        if (trainingMode && collision.gameObject.CompareTag("object"))
         {
             m_IsColliding = true;
             AddReward(-0.001f); // Minor tick penalty for lingering/pressing into wall
@@ -167,14 +134,9 @@ public class CarAgent : Agent
             m_IsColliding = false;
         }
     }
-
     public override void OnActionReceived(ActionBuffers actions)
     {
-        m_AiMotor = Mathf.Clamp(actions.ContinuousActions[0], -1f, 1f);
-        m_AiSteering = Mathf.Clamp(actions.ContinuousActions[1], -1f, 1f);
-        m_AiCamPitch = Mathf.Clamp(actions.ContinuousActions[2], -1f, 1f);
-        m_AiCamYaw = Mathf.Clamp(actions.ContinuousActions[3], -1f, 1f);
-
+        m_AiSteering = Mathf.Clamp(actions.ContinuousActions[0], -1f, 1f);
  
         float currentDistance = Vector3.Distance(transform.position, Target.position);
 
@@ -186,20 +148,13 @@ public class CarAgent : Agent
             return;
         }
         
-        float dPitch = m_AiCamPitch - m_PrevCamPitch;
-        float dYaw = m_AiCamYaw - m_PrevCamYaw;
-        float dMotor = m_AiMotor - m_PrevMotor;
         float dSteering = m_AiSteering - m_PrevSteering;
 
         // squaring the dealta punishes large sudden jumps while being forgiving for small tracking adjustments
-        float actionDeltaJitter = (dPitch * dPitch) + (dYaw * dYaw) + (dMotor * dMotor) + (dSteering * dSteering);
-
+        float actionDeltaJitter = dSteering * dSteering;
 
         AddReward(-0.01f * actionDeltaJitter);
 
-        m_PrevCamPitch = m_AiCamPitch;
-        m_PrevCamYaw = m_AiCamYaw;
-        m_PrevMotor = m_AiMotor;
         m_PrevSteering = m_AiSteering;
 
         // WALL RECOVERY AND STUCK TIMER #############################
@@ -268,25 +223,8 @@ public class CarAgent : Agent
 
     void FixedUpdate()
     {
-        float finalMotor = m_AiMotor;
+        float finalMotor = m_PDcontrollerMotor;
         float finalSteering = m_AiSteering;
-
-        if (isEngagingTarget)
-        {
-            engagementTimer = 5f;
-        }
-        else
-        {
-            engagementTimer -= Time.fixedDeltaTime;
-        }
-
-        if (engagementTimer > 0f)
-        {
-            finalSteering = 0f;
-            finalMotor = 0f;
-        }
-
-        if (externalControl) return;
 
         if (chassis != null)
         {
@@ -335,8 +273,6 @@ public class CarAgent : Agent
 
         float targetSpeed = 0f;
         float targetSteering = 0f;
-        float targetPitch = 0f;
-        float targetYaw = 0f;
 
         if (keyboard.upArrowKey.isPressed) targetSpeed = 1f;
         if (keyboard.downArrowKey.isPressed) targetSpeed = -1f;
@@ -344,16 +280,9 @@ public class CarAgent : Agent
         if (keyboard.rightArrowKey.isPressed) targetSteering = 1f;
         if (keyboard.leftArrowKey.isPressed) targetSteering = -1f;
 
-        if (keyboard.wKey.isPressed) targetPitch = 1f;
-        if (keyboard.sKey.isPressed) targetPitch = -1f;
-
-        if (keyboard.dKey.isPressed) targetYaw = 1f;
-        if (keyboard.aKey.isPressed) targetYaw = -1f;
 
         // Directly assign the raw inputs to the action buffers
-        continuousActionsOut[0] = targetSpeed;
-        continuousActionsOut[1] = targetSteering;
-        continuousActionsOut[2] = targetPitch;
-        continuousActionsOut[3] = targetYaw;
+        continuousActionsOut[0] = targetSteering;
+        m_PDcontrollerMotor = targetSpeed;
     }
 }
