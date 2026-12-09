@@ -46,6 +46,5 @@ public class KeyboardController : MonoBehaviour
 
         chassis.SetSpeed(m_currentSpeed);
         chassis.SetSteering(m_currentSteering);
-        chassis.SetCameraServos(m_currentPitch, m_currentYaw);
     }
 }

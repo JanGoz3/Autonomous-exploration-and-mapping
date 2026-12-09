@@ -15,10 +15,6 @@ public class CarAgent : Agent
     public Transform Target;
     public MeshRenderer meshRenderer;
 
-    [Header("AR Tracking Link")]
-    public MockArTracker arTracker;
-    public bool useArTracking = true;
-
     [Header("Navmesh Target Spawner")]
     public LocalNavMeshSpawner spawner;
     [Header("Collision & Recovery")]
@@ -45,8 +41,6 @@ public class CarAgent : Agent
     /// Bez tego CarAgent nadpisywalby komendy co krok fizyki.</summary>
     [HideInInspector]
     public bool externalControl = false;
-
-    private float previousDistance = 0f;
     private float curriculumProgress = 0f;
     private float spawnRadius = 2f;
     private float maxSpawnAngle = 45;
@@ -117,21 +111,7 @@ public class CarAgent : Agent
                 Target.position = fallbackPos + new Vector3(0, 0.05f, 0);
             }
         }
-        // ###########################
-
-        if (arTracker != null)
-        {
-            arTracker.ResetSession();
-        }
-
-        previousDistance = Vector3.Distance(transform.position, Target.position);
-    }
-
-    // kody ArUco, na ich podstawie ustalać pozycje.
-    // https://www.youtube.com/watch?v=bS00Vs09Upw
-    // SLAM
-    // AR kit
-    
+    }    
 
     public override void CollectObservations(VectorSensor sensor)
     {
@@ -142,19 +122,9 @@ public class CarAgent : Agent
         
         float maxArenaSize = 20f;
 
-        if (useArTracking && arTracker != null)
-        {
-            Vector2 relativeTarget = arTracker.GetRelativeTargetVector(Target.position);
-            sensor.AddObservation(relativeTarget.x / maxArenaSize);
-            sensor.AddObservation(relativeTarget.y / maxArenaSize);   
-        }
-        else
-        {
-            Vector3 relativeTargetPos = transform.InverseTransformPoint(Target.position);
-            sensor.AddObservation(relativeTargetPos.x / maxArenaSize);
-            sensor.AddObservation(relativeTargetPos.z / maxArenaSize);
-        }
-
+        Vector3 relativeTargetPos = transform.InverseTransformPoint(Target.position);
+        sensor.AddObservation(relativeTargetPos.x / maxArenaSize);
+        sensor.AddObservation(relativeTargetPos.z / maxArenaSize);
     }       
     
     
@@ -292,7 +262,6 @@ public class CarAgent : Agent
             {
                 AddReward(-1.0f / MaxStep);
             }
-            previousDistance = currentDistance;
         }
 
     }
@@ -301,8 +270,6 @@ public class CarAgent : Agent
     {
         float finalMotor = m_AiMotor;
         float finalSteering = m_AiSteering;
-        float finalPitch = m_AiCamPitch;
-        float finalYaw = m_AiCamYaw;
 
         if (isEngagingTarget)
         {
@@ -316,8 +283,6 @@ public class CarAgent : Agent
         if (engagementTimer > 0f)
         {
             finalSteering = 0f;
-            finalPitch = autoAimPitch;
-            finalYaw = autoAimYaw;
             finalMotor = 0f;
         }
 
@@ -327,7 +292,6 @@ public class CarAgent : Agent
         {
             chassis.SetSpeed(finalMotor);
             chassis.SetSteering(finalSteering);
-            chassis.SetCameraServos(finalPitch, finalYaw);
         }
     }
 
