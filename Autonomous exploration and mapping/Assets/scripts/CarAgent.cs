@@ -3,8 +3,6 @@ using Unity.MLAgents.Sensors;
 using Unity.MLAgents.Actuators;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.AI;
-using UnityEngine.UIElements;
 using UnityEditor;
 using System.Collections.Generic;
 
@@ -23,17 +21,7 @@ public class CarAgent : Agent
     public float maxStuckDuration = 2.5f;
     private float m_StuckTimer = 0f;
     private bool m_IsColliding = false;
-
-    [Header("Heuristic Smoothing (Keyboard Only)")]
-    public float steeringSensitivity = 3f;
-    public float speedSensitivity = 0.25f;
-    public float turretSensitivity = 4f;
-
-    [HideInInspector]
-    public bool hadCollisionThisStep = false;
     private float curriculumProgress = 0f;
-    private float spawnRadius = 10f;
-    private float maxSpawnAngle = 45;
     private float m_AiSteering = 0f;
     private float m_PrevSteering = 0f;
     private float m_PDcontrollerMotor = 0f;
