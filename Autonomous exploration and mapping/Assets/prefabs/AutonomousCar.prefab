@@ -99,6 +99,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7625660679827604516}
+  - component: {fileID: 5143675736069645277}
   m_Layer: 8
   m_Name: ZED 2i
   m_TagString: Untagged
@@ -115,7 +116,7 @@ Transform:
   m_GameObject: {fileID: 203148212081805646}
   serializedVersion: 2
   m_LocalRotation: {x: -0.20503908, y: 0.000000029802322, z: -0, w: 0.9787538}
-  m_LocalPosition: {x: 0, y: 0.1229, z: 0.0781}
+  m_LocalPosition: {x: 0, y: 0.0885, z: 0.0781}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -124,6 +125,28 @@ Transform:
   - {fileID: 6228574739382609316}
   m_Father: {fileID: 5833314869089305460}
   m_LocalEulerAnglesHint: {x: -23.664, y: 0, z: 0}
+--- !u!114 &5143675736069645277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 203148212081805646}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36809d4865388f94b946b2c325d178ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ZedStereoPublisher
+  publishRate: 5
+  lCamTexture: {fileID: 8400000, guid: f313075e0681b9c40a66e60bd3d24840, type: 2}
+  rCamTexture: {fileID: 8400000, guid: 513382ebec69c9a47a000ac2f58121ee, type: 2}
+  lCam: {fileID: 625071302155769533}
+  rCam: {fileID: 8443462265898054606}
+  tLRectColor: /zed/zed_node/left/image_rect_color
+  tLCamInfo: /zed/zed_node/left/camera_info
+  tRRectColor: /zed/zed_node/right/image_rect_color
+  tRCamInfo: /zed/zed_node/right/camera_info
+  fov: 70
 --- !u!1 &401358017939727070
 GameObject:
   m_ObjectHideFlags: 0
@@ -311,8 +334,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f96c71c18a6dda409b4ecd8bf87313d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Imu
-  publishRateHz: 10
-  frameId: base_link
+  publishRate: 50
+  frameId: imu_link
   topic: /imu/data
   carRigidbody: {fileID: 1217116758590559756}
   accelNoiseStdDev: 0.005
@@ -906,7 +929,7 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.2
+  near clip plane: 0.03
   far clip plane: 50
   field of view: 70
   orthographic: 0
@@ -1146,7 +1169,7 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.2
+  near clip plane: 0.03
   far clip plane: 50
   field of view: 70
   orthographic: 0
@@ -1679,7 +1702,7 @@ Transform:
   m_GameObject: {fileID: 5920167752148706049}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.0019, y: -0.03238058, z: 0.0025}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1732,8 +1755,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: eb724a09c98bbbd4595dc3d9471e59c5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WheelEncoders
-  publishRateHz: 10
-  frameId: base_link
+  publishRate: 50
+  frameId: odom
   wheelFL: {fileID: 455116958503551464}
   wheelFR: {fileID: 4280885504345765695}
   wheelRL: {fileID: 2865209978765364066}
